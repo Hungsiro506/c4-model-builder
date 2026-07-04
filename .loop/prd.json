@@ -13,10 +13,10 @@
         "Deleting an element prunes that element id from every frame's elementIds.",
         "window.__testAddFrame(frame) test hook is exposed for E2E."
       ],
-      "passes": false,
+      "passes": true,
       "status": "todo",
       "attempts": 0,
-      "notes": ""
+      "notes": "Done: Frame type added to Model (src/types/model.ts, optional `frames?: Frame[]` field so existing Model literals across the codebase don't break). Sidecar codec (src/lib/sidecar.ts) reads/writes workspace.model.frames directly under SidecarData.frames with a strict type guard (isSidecarFrame) - no separate store-side param needed since frames live inside the Workspace object itself (unlike tableData/fkEdges which live outside it). frame-slice.ts mirrors group-slice.ts exactly (addFrame/updateFrame/deleteFrame, all pushUndoSnapshot-tracked), wired into workspace.ts and workspace-types.ts. cascadeDeleteElements in workspace-helpers.ts prunes frame.elementIds alongside group.elementIds on delete. window.__testAddFrame added in main.tsx. DSL purity verified by a dedicated byte-identical serializeDSL test (src/lib/dsl/serializer.test.ts) - safe by construction since serializer.ts reads named Model fields explicitly and never touched model.frames. All acceptance criteria covered by tests in src/store/workspace.test.ts ('Frame store actions' describe block), src/lib/sidecar.test.ts ('frames in extractSidecar / applySidecar'), and src/lib/dsl/serializer.test.ts ('Frame DSL purity'). Full `npm run check` gate green (lint/typecheck/test/build). Next (S2): toolbar draw-mode + drag-rect capture logic will need this store API - addFrame takes Omit<Frame,'id'> and returns the new id."
     },
     {
       "id": "S2",
