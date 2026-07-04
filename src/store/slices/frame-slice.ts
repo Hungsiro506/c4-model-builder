@@ -1,6 +1,5 @@
 import type { StateCreator } from 'zustand'
 import type { WorkspaceState } from '../workspace-types'
-import type { Frame } from '@/types/model'
 import { nanoid, pushUndoSnapshot } from '../internals'
 
 export type FrameSlice = Pick<WorkspaceState, 'addFrame' | 'updateFrame' | 'deleteFrame'>
