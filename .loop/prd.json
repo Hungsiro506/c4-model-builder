@@ -14,7 +14,7 @@
         "window.__testAddFrame(frame) test hook is exposed for E2E."
       ],
       "passes": true,
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "notes": "Done: Frame type added to Model (src/types/model.ts, optional `frames?: Frame[]` field so existing Model literals across the codebase don't break). Sidecar codec (src/lib/sidecar.ts) reads/writes workspace.model.frames directly under SidecarData.frames with a strict type guard (isSidecarFrame) - no separate store-side param needed since frames live inside the Workspace object itself (unlike tableData/fkEdges which live outside it). frame-slice.ts mirrors group-slice.ts exactly (addFrame/updateFrame/deleteFrame, all pushUndoSnapshot-tracked), wired into workspace.ts and workspace-types.ts. cascadeDeleteElements in workspace-helpers.ts prunes frame.elementIds alongside group.elementIds on delete. window.__testAddFrame added in main.tsx. DSL purity verified by a dedicated byte-identical serializeDSL test (src/lib/dsl/serializer.test.ts) - safe by construction since serializer.ts reads named Model fields explicitly and never touched model.frames. All acceptance criteria covered by tests in src/store/workspace.test.ts ('Frame store actions' describe block), src/lib/sidecar.test.ts ('frames in extractSidecar / applySidecar'), and src/lib/dsl/serializer.test.ts ('Frame DSL purity'). Full `npm run check` gate green (lint/typecheck/test/build). Next (S2): toolbar draw-mode + drag-rect capture logic will need this store API - addFrame takes Omit<Frame,'id'> and returns the new id."
     },
@@ -30,10 +30,10 @@
         "The frame renders as a rectangle on its own layer behind nodes (above the pane) with a pointer-transparent body.",
         "After finalize, the tool returns to normal select mode."
       ],
-      "passes": false,
-      "status": "todo",
-      "attempts": 0,
-      "notes": ""
+      "passes": true,
+      "status": "done",
+      "attempts": 1,
+      "notes": "Done: previous iteration (attempt 1) had already implemented the full feature but left it uncommitted with debug artifacts (a `DEBUG2` console.log in Canvas.tsx's onDrawPointerUp, a `page.on('console', ...)` listener in the E2E spec) and an empty notes baton. This iteration verified the implementation, stripped the debug logging, and committed. Implementation: `drawFrameMode` in ui-slice.ts (mutually exclusive with multiSelectMode, mirrors that toggle's pattern), FloatingToolRail 'Draw frame' RailBtn with data-active. Canvas.tsx renders a full-pane pointer-capture overlay (`data-testid=frame-draw-overlay`, zIndex 40) only while drawFrameMode is on; onDrawPointerDown/Move/Up track a preview rect in screen space, converted to flow coords via reactFlowInstance.screenToFlowPosition on finalize. Capture rule: every non-overlay node (isOverlayNode now also excludes type 'frame') whose CENTER (position + measured-or-style dimensions / 2) falls inside the rect is captured; zero captures -> no addFrame call, tool still exits. FrameNode.tsx is a new pointer-transparent dashed-border node type registered in nodes/index.ts; buildFrameNodes() in canvasBuilders.ts turns model.frames into React Flow nodes at zIndex -5 (renders behind normal nodes), wired into both the initial build and rebuildNodesWithOverlays' incremental-overlay path in Canvas.tsx. All 3 acceptance E2E tests in e2e/canvas/frame-draw.spec.ts green, full `npm run check` gate green, full `npm run test:e2e` green (217 passed/1 skipped — one run had a single flaky failure that passed clean on immediate re-run, unrelated to frame files by title). Next (S3): rename/resize/delete UI needs a NodeResizer or similar on FrameNode (currently draggable:false/selectable:false — S3 will need to flip those for the frame's own body while keeping captured members undraggable-by-the-frame, i.e. no reparenting)."
     },
     {
       "id": "S3",

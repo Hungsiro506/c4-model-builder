@@ -18,19 +18,28 @@ test.describe('draw-mode frame creation', () => {
   test('dragging a rect around a node creates a persisted frame capturing it, then exits draw mode', async ({ workspace }) => {
     await workspace.loadSample()
     await workspace.setView('SystemContext')
+    // Let the secondary dagre pass (re-layout once real node sizes are
+    // measured) settle before reading positions — reading too early races
+    // a layout shift and can miss the node entirely.
+    await workspace.page.waitForTimeout(400)
+
+    const drawBtn = workspace.page.getByRole('button', { name: /Draw frame/ })
+    await drawBtn.click()
+    await expect(drawBtn).toHaveAttribute('data-active', 'true')
+    await expect(workspace.page.getByTestId('frame-draw-overlay')).toBeVisible()
 
     const node = await workspace.getNodeByName('Personal Banking Customer')
     const box = await node.boundingBox()
     if (!box) throw new Error('node has no bounding box')
 
-    const drawBtn = workspace.page.getByRole('button', { name: /Draw frame/ })
-    await drawBtn.click()
-    await expect(drawBtn).toHaveAttribute('data-active', 'true')
-
-    const startX = box.x - 40
-    const startY = box.y - 40
-    const endX = box.x + box.width + 40
-    const endY = box.y + box.height + 40
+    // Clamp the drag start to stay on-canvas — the node can sit near the top
+    // edge of the viewport, and a naive negative offset lands the pointerdown
+    // on chrome above the canvas instead of the draw overlay.
+    const margin = 30
+    const startX = Math.max(5, box.x - margin)
+    const startY = Math.max(5, box.y - margin)
+    const endX = box.x + box.width + margin
+    const endY = box.y + box.height + margin
 
     await workspace.page.mouse.move(startX, startY)
     await workspace.page.mouse.down()
@@ -61,6 +70,7 @@ test.describe('draw-mode frame creation', () => {
 
     const drawBtn = workspace.page.getByRole('button', { name: /Draw frame/ })
     await drawBtn.click()
+    await expect(workspace.page.getByTestId('frame-draw-overlay')).toBeVisible()
 
     // Drag in an empty corner of the canvas, far from any node.
     await workspace.page.mouse.move(20, 20)

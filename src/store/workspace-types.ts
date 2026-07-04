@@ -98,6 +98,8 @@ export interface WorkspaceState extends UndoState {
   snapToGrid: boolean
   multiSelectMode: boolean
   setMultiSelectMode: (on: boolean) => void
+  drawFrameMode: boolean
+  setDrawFrameMode: (on: boolean) => void
 
   // Active filename for folder-based workspaces (e.g. 'bigbank.dsl')
   activeWorkspaceFilename: string | null

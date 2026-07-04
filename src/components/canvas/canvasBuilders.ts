@@ -7,7 +7,7 @@ import {
   groupSpansBoundaryClusters,
   type LayoutBoundaryCluster,
 } from '@/lib/canvasLayout'
-import type { ModelElement, ElementStyle, RelationshipStyle, View, Workspace, Relationship, TableDef, FkEdgeDef, LineStyle } from '@/types/model'
+import type { ModelElement, ElementStyle, RelationshipStyle, View, Workspace, Relationship, TableDef, FkEdgeDef, LineStyle, Frame } from '@/types/model'
 import type { TableNodeData } from './nodes/TableNode'
 import { EMPTY_EXPAND_W, EMPTY_EXPAND_H } from '@/lib/expandComposite'
 import { CHANGESTATE_ELEMENT_STYLES, CHANGESTATE_RELATIONSHIP_STYLES } from '@/lib/changeState'
@@ -347,6 +347,22 @@ export function buildGroupNodes(
     })
   }
   return groupNodes
+}
+
+/** Build free-form frame backdrop nodes from their persisted geometry (never
+ *  derived from member positions — a frame's rect is exactly what the user drew). */
+export function buildFrameNodes(frames: Frame[] = []): Node[] {
+  return frames.map((frame) => ({
+    id: `frame-${frame.id}`,
+    type: 'frame',
+    position: { x: frame.x, y: frame.y },
+    measured: { width: frame.w, height: frame.h },
+    style: { width: frame.w, height: frame.h, pointerEvents: 'none' },
+    data: { label: frame.label, elementCount: frame.elementIds.length },
+    zIndex: -5,
+    selectable: false,
+    draggable: false,
+  }))
 }
 
 /** Build the implicit scope boundary node for container/component views using post-layout positions. */

@@ -13,6 +13,7 @@ import {
   Maximize2,
   Settings,
   MousePointerClick,
+  SquareDashed,
 } from 'lucide-react'
 import { useArrowNav } from '@/hooks/useArrowNav'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
@@ -51,6 +52,8 @@ export default function FloatingToolRail() {
   const fitChromeSide = breakpoint === 'mobile' ? 'bottom' : 'left'
   const multiSelectMode = useWorkspaceStore((s) => s.multiSelectMode)
   const setMultiSelectMode = useWorkspaceStore((s) => s.setMultiSelectMode)
+  const drawFrameMode = useWorkspaceStore((s) => s.drawFrameMode)
+  const setDrawFrameMode = useWorkspaceStore((s) => s.setDrawFrameMode)
   const addPanelOpen = useWorkspaceStore((s) => s.addElementPanelOpen)
   const setAddPanelOpen = useWorkspaceStore((s) => s.setAddElementPanelOpen)
   const [arrangePanelOpen, setArrangePanelOpen] = useState(false)
@@ -224,6 +227,15 @@ export default function FloatingToolRail() {
         label={multiSelectMode ? 'Multi-select: ON (tap to turn off)' : 'Multi-select (tap multiple nodes)'}
         active={multiSelectMode}
         onClick={() => setMultiSelectMode(!multiSelectMode)}
+      />
+
+      {/* Draw frame mode toggle */}
+      <RailSep />
+      <RailBtn
+        icon={<SquareDashed size={16} />}
+        label={drawFrameMode ? 'Draw frame: ON (drag on canvas to draw)' : 'Draw frame (drag to capture nodes)'}
+        active={drawFrameMode}
+        onClick={() => setDrawFrameMode(!drawFrameMode)}
       />
 
       {/* Zoom to fit */}
