@@ -89,7 +89,7 @@ test.describe('frame rename, resize, delete, move', () => {
     const frameNode = workspace.page.locator('.react-flow__node[data-id^="frame-"]')
     await expect(frameNode).toHaveCount(1)
     await frameNode.getByRole('button', { name: 'Delete frame' }).click()
-    await workspace.page.getByRole('button', { name: 'Delete' }).click()
+    await workspace.page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(frameNode).toHaveCount(0)
     const frames = await getFrames(workspace.page)

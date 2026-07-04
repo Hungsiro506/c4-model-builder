@@ -357,11 +357,15 @@ export function buildFrameNodes(frames: Frame[] = []): Node[] {
     type: 'frame',
     position: { x: frame.x, y: frame.y },
     measured: { width: frame.w, height: frame.h },
-    style: { width: frame.w, height: frame.h, pointerEvents: 'none' },
-    data: { label: frame.label, elementCount: frame.elementIds.length },
+    style: { width: frame.w, height: frame.h, pointerEvents: 'auto' },
+    data: { frameId: frame.id, label: frame.label, elementCount: frame.elementIds.length },
     zIndex: -5,
-    selectable: false,
-    draggable: false,
+    selectable: true,
+    // Own body only — dragging/resizing persists via Canvas's onNodeDragStop
+    // (frame-<id> branch) and FrameNode's NodeResizer onResizeEnd. Captured
+    // members are a plain elementIds list, not RF parent/child, so moving or
+    // resizing the frame never touches them.
+    draggable: true,
   }))
 }
 

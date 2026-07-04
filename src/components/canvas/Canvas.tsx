@@ -316,6 +316,7 @@ export default function Canvas() {
   const drawFrameMode = useWorkspaceStore((s) => s.drawFrameMode)
   const setDrawFrameMode = useWorkspaceStore((s) => s.setDrawFrameMode)
   const addFrame = useWorkspaceStore((s) => s.addFrame)
+  const updateFrame = useWorkspaceStore((s) => s.updateFrame)
   const selectRelationship = useWorkspaceStore((s) => s.selectRelationship)
   const selectGroup = useWorkspaceStore((s) => s.selectGroup)
   const clearSelection = useWorkspaceStore((s) => s.clearSelection)
@@ -1060,7 +1061,7 @@ export default function Canvas() {
       if (multiSelectModeRef.current) return
 
       const groupNodes = selectedNodes.filter(n => n.id.startsWith('group-'))
-      const elementNodes = selectedNodes.filter(n => !n.id.startsWith('group-') && !isScopeBoundaryNode(n))
+      const elementNodes = selectedNodes.filter(n => !n.id.startsWith('group-') && !n.id.startsWith('frame-') && !isScopeBoundaryNode(n))
       const selectElementNodes = (ids: string[]) => {
         const nextIds = [...ids]
         const selectedSet = new Set(nextIds)
@@ -1190,7 +1191,7 @@ export default function Canvas() {
       // Let shift+click go through onSelectionChange (RF handles multi-select natively)
       if (event.shiftKey) return
       if (!multiSelectModeRef.current) return
-      if (node.id.startsWith('group-') || node.id.startsWith('__scope_boundary__')) return
+      if (node.id.startsWith('group-') || node.id.startsWith('frame-') || node.id.startsWith('__scope_boundary__')) return
       event.stopPropagation()
       // Toggle this node in both RF state and store
       setNodes((prev) =>
@@ -1208,7 +1209,7 @@ export default function Canvas() {
 
   const onNodeDoubleClick = useCallback(
     (_event: React.MouseEvent, node: Node) => {
-      if (node.id.startsWith('group-') || isScopeBoundaryNode(node)) return
+      if (node.id.startsWith('group-') || node.id.startsWith('frame-') || isScopeBoundaryNode(node)) return
       if (inspectorTimer.current) {
         clearTimeout(inspectorTimer.current)
         inspectorTimer.current = null
@@ -1234,7 +1235,13 @@ export default function Canvas() {
     (_event: MouseEvent | TouchEvent, node: Node) => {
       let shouldRebuildOverlays = true
       const ctx = overlayDragRef.current
-      if (ctx && node.id === ctx.nodeId) {
+      if (node.id.startsWith('frame-')) {
+        // A frame's rect is independent geometry, not derived from members —
+        // persist its own position only. Captured elementIds are untouched,
+        // so members never move or get reparented.
+        updateFrame(node.id.slice(6), { x: node.position.x, y: node.position.y })
+        shouldRebuildOverlays = false
+      } else if (ctx && node.id === ctx.nodeId) {
         // Persist every member at its final dragged position, then drop the
         // drag context. Reading positions from the live RF state guarantees
         // we capture whatever the last onNodeDrag wrote.
@@ -1277,7 +1284,7 @@ export default function Canvas() {
       // Reset drag flag slightly after stop so any trailing onSelectionChange is still suppressed
       setTimeout(() => { isDragging.current = false }, 50)
     },
-    [updateNodePosition, updateExpandedChildPosition, updateNodePositions, setNodes],
+    [updateNodePosition, updateExpandedChildPosition, updateNodePositions, updateFrame, setNodes],
   )
 
 
