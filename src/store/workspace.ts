@@ -7,6 +7,7 @@ import { createSelectionSlice } from './slices/selection-slice'
 import { createNavigationSlice } from './slices/navigation-slice'
 import { createElementSlice } from './slices/element-slice'
 import { createGroupSlice } from './slices/group-slice'
+import { createFrameSlice } from './slices/frame-slice'
 import { createRelationshipSlice } from './slices/relationship-slice'
 import { createViewSlice } from './slices/view-slice'
 import { createTagStyleSlice } from './slices/tag-style-slice'
@@ -49,6 +50,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     ...createLifecycleSlice(...a),
     ...createElementSlice(...a),
     ...createGroupSlice(...a),
+    ...createFrameSlice(...a),
     ...createRelationshipSlice(...a),
     ...createViewSlice(...a),
     ...createTagStyleSlice(...a),

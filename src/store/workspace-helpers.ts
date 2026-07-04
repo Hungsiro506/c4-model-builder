@@ -517,6 +517,14 @@ export function cascadeDeleteElements(ws: Workspace, ids: Iterable<string>): Cas
     elementIds: g.elementIds.filter((eid) => !allDeletedIds.has(eid)),
   }))
 
+  // Drop deleted IDs from frame captures
+  if (ws.model.frames) {
+    ws.model.frames = ws.model.frames.map((f) => ({
+      ...f,
+      elementIds: f.elementIds.filter((eid) => !allDeletedIds.has(eid)),
+    }))
+  }
+
   invalidateElementIndex(ws)
   return { allDeletedIds, deletedContainerIds }
 }
