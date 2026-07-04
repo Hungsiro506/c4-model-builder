@@ -485,3 +485,18 @@ describe('Serializer — styles', () => {
     expect(relStyles.some(s => s.tag === 'Async')).toBe(true)
   })
 })
+
+// ─── Frame DSL purity ──────────────────────────────────────────────────
+
+describe('Frame DSL purity', () => {
+  it('serializeDSL output is byte-identical whether or not frames exist', () => {
+    const ws = makeWorkspace()
+    ws.model.people.push({ id: 'alice', type: 'person', name: 'Alice', tags: ['Element', 'Person'], properties: {} })
+    const withoutFrames = serializeDSL(ws)
+
+    ws.model.frames = [{ id: 'f1', x: 10, y: 20, w: 300, h: 200, label: 'Zone', elementIds: ['alice'] }]
+    const withFrames = serializeDSL(ws)
+
+    expect(withFrames).toBe(withoutFrames)
+  })
+})
