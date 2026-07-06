@@ -455,24 +455,66 @@ export function duplicateElementsInTree(
 }
 
 /**
+ * True when `element`'s C4 type is legal to paste into `view`'s scope, per
+ * the no-re-parenting rule: Person/SoftwareSystem only into landscape/context
+ * views (never container/component views, even though those views can also
+ * *host* people/systems as external actors — paste is stricter than "add new"
+ * to avoid implying re-parenting); a Container only into a container view
+ * scoped to its own current parent system; a Component only into a component
+ * view scoped to its own current parent container.
+ */
+function isElementValidForView(ws: Workspace, element: ModelElement, view: View): boolean {
+  if (element.type === 'person' || element.type === 'softwareSystem') {
+    return view.type === 'systemLandscape' || view.type === 'systemContext'
+  }
+  if (element.type === 'container') {
+    const parentSys = ws.model.softwareSystems.find((sys) => sys.containers.some((c) => c.id === element.id))
+    return view.type === 'container' && !!parentSys && view.softwareSystemId === parentSys.id
+  }
+  if (element.type === 'component') {
+    const parentContainer = ws.model.softwareSystems
+      .flatMap((sys) => sys.containers)
+      .find((c) => c.components.some((comp) => comp.id === element.id))
+    return view.type === 'component' && !!parentContainer && view.containerId === parentContainer.id
+  }
+  return false
+}
+
+/**
  * Paste clipboard-buffered element IDs as new deep-copied elements into
  * `targetViewKey` (which may differ from the view they were copied from).
  * Same clone engine as duplicateElementsInTree; elements already present in
  * the target view are offset from their existing position, elements with no
  * position there (the common cross-view-paste case) are staggered so
  * multiple pastes don't stack on one point. IDs that no longer resolve to a
- * live element (deleted after copy, before paste) are silently skipped.
+ * live element (deleted after copy, before paste) are silently skipped and
+ * don't count toward `skippedCount`. IDs that resolve but whose C4 type is
+ * illegal for the target view's scope (see isElementValidForView) are also
+ * skipped, but DO count toward `skippedCount` so the caller can announce it.
  */
 export function pasteElementsFromClipboard(
   ws: Workspace,
   ids: string[],
   targetViewKey: string,
   nanoid: () => string,
-): string[] {
+): { createdIds: string[]; skippedCount: number } {
   const view = findViewHelper(ws, targetViewKey)
-  if (!view) return []
+  if (!view) return { createdIds: [], skippedCount: 0 }
+
+  const validIds: string[] = []
+  let skippedCount = 0
+  for (const id of new Set(ids)) {
+    const element = findElementHelper(ws, id)
+    if (!element) continue
+    if (isElementValidForView(ws, element, view)) {
+      validIds.push(id)
+    } else {
+      skippedCount++
+    }
+  }
+
   let staggerIndex = 0
-  return cloneElementsIntoView(ws, ids, view, (id) => {
+  const createdIds = cloneElementsIntoView(ws, validIds, view, (id) => {
     const inView = view.elements.find((e) => e.id === id)
     if (inView?.x !== undefined && inView?.y !== undefined) {
       return { x: inView.x + 60, y: inView.y + 30 }
@@ -481,6 +523,8 @@ export function pasteElementsFromClipboard(
     staggerIndex++
     return position
   }, nanoid)
+
+  return { createdIds, skippedCount }
 }
 
 /**

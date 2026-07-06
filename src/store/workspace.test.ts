@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useWorkspaceStore, getBreadcrumb, getCreatableTypes, buildElementMap, buildRelationshipMap, canDrillInto, getRelationshipById, getSelectedElement } from './workspace'
+import * as announceModule from '@/lib/announce'
 import type { Workspace } from '@/types/model'
 
 function makeWorkspace(): Workspace {
@@ -3741,6 +3742,135 @@ describe('copySelection / pasteClipboard', () => {
     const ws = useWorkspaceStore.getState().workspace!
     const clone = ws.model.softwareSystems.find(s => s.id === newIds[0])!
     expect(clone.name).toContain('copy')
+  })
+})
+
+// ─── copySelection / pasteClipboard — scope-aware paste (S2) ──────────────
+
+describe('pasteClipboard — scope-aware paste', () => {
+  beforeEach(() => {
+    useWorkspaceStore.setState({
+      workspace: makeWorkspace(),
+      activeViewKey: null,
+      selectedElementIds: [],
+      selectedRelationshipId: null,
+      selectedGroupId: null,
+      clipboardElementIds: [],
+      undoStack: [],
+      redoStack: [],
+      viewHistory: [],
+    })
+  })
+
+  it('skips a copied Person when pasting into a Container view', () => {
+    const containerViewKey = useWorkspaceStore.getState().addView('container', 'api', 'API Containers')
+    useWorkspaceStore.getState().setActiveView(containerViewKey)
+    useWorkspaceStore.getState().selectElements(['alice'])
+    useWorkspaceStore.getState().copySelection()
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toEqual([])
+    expect(useWorkspaceStore.getState().workspace!.model.people).toHaveLength(1)
+  })
+
+  it('skips a copied Software System when pasting into a Container view', () => {
+    const containerViewKey = useWorkspaceStore.getState().addView('container', 'api', 'API Containers')
+    useWorkspaceStore.getState().setActiveView(containerViewKey)
+    useWorkspaceStore.getState().selectElements(['api'])
+    useWorkspaceStore.getState().copySelection()
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toEqual([])
+    expect(useWorkspaceStore.getState().workspace!.model.softwareSystems).toHaveLength(1)
+  })
+
+  it('pastes a copied Person into a system landscape view', () => {
+    const landscapeKey = useWorkspaceStore.getState().addView('systemLandscape')
+    useWorkspaceStore.getState().setActiveView(landscapeKey)
+    useWorkspaceStore.getState().selectElements(['alice'])
+    useWorkspaceStore.getState().copySelection()
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toHaveLength(1)
+  })
+
+  it('pastes a copied Container only into a container view scoped to its OWN parent system', () => {
+    const c1 = useWorkspaceStore.getState().addContainer('api', 'Web')
+    const otherSys = useWorkspaceStore.getState().addSoftwareSystem('Other')
+    const ownContainerView = useWorkspaceStore.getState().addView('container', 'api', 'API Containers')
+    const otherContainerView = useWorkspaceStore.getState().addView('container', otherSys, 'Other Containers')
+
+    useWorkspaceStore.getState().setActiveView(otherContainerView)
+    useWorkspaceStore.getState().selectElements([c1])
+    useWorkspaceStore.getState().copySelection()
+    const skippedIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(skippedIds).toEqual([])
+
+    useWorkspaceStore.getState().setActiveView(ownContainerView)
+    const pastedIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(pastedIds).toHaveLength(1)
+    const ws = useWorkspaceStore.getState().workspace!
+    const sys = ws.model.softwareSystems.find(s => s.id === 'api')!
+    expect(sys.containers.some(c => c.id === pastedIds[0])).toBe(true)
+  })
+
+  it('pastes a copied Component only into a component view scoped to its OWN parent container', () => {
+    const c1 = useWorkspaceStore.getState().addContainer('api', 'Web')
+    const c2 = useWorkspaceStore.getState().addContainer('api', 'DB')
+    const compId = useWorkspaceStore.getState().addComponent(c1, 'Auth')
+    const ownComponentView = useWorkspaceStore.getState().addView('component', c1, 'Web Components')
+    const otherComponentView = useWorkspaceStore.getState().addView('component', c2, 'DB Components')
+
+    useWorkspaceStore.getState().setActiveView(otherComponentView)
+    useWorkspaceStore.getState().selectElements([compId])
+    useWorkspaceStore.getState().copySelection()
+    const skippedIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(skippedIds).toEqual([])
+
+    useWorkspaceStore.getState().setActiveView(ownComponentView)
+    const pastedIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(pastedIds).toHaveLength(1)
+  })
+
+  it('when some copied elements are skipped, pastes the valid ones and announces the skip count', () => {
+    const containerViewKey = useWorkspaceStore.getState().addView('container', 'api', 'API Containers')
+    useWorkspaceStore.getState().setActiveView(containerViewKey)
+    const c1 = useWorkspaceStore.getState().addContainer('api', 'Web')
+    useWorkspaceStore.getState().selectElements(['alice', c1])
+    useWorkspaceStore.getState().copySelection()
+    const spy = vi.spyOn(announceModule, 'announce').mockImplementation(() => {})
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toHaveLength(1)
+    expect(spy).toHaveBeenCalledWith('1 pasted, 1 skipped')
+    spy.mockRestore()
+  })
+
+  it('when ALL copied elements are invalid for the active view, pastes nothing and leaves the buffer intact', () => {
+    const containerViewKey = useWorkspaceStore.getState().addView('container', 'api', 'API Containers')
+    useWorkspaceStore.getState().setActiveView(containerViewKey)
+    useWorkspaceStore.getState().selectElements(['alice', 'api'])
+    useWorkspaceStore.getState().copySelection()
+    const spy = vi.spyOn(announceModule, 'announce').mockImplementation(() => {})
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toEqual([])
+    expect(spy).toHaveBeenCalledWith('0 pasted, 2 skipped')
+    expect(useWorkspaceStore.getState().clipboardElementIds).toEqual(['alice', 'api'])
+    spy.mockRestore()
+  })
+
+  it('skipping an invalid element does not break relationship cloning among the elements that WERE pasted', () => {
+    const c1 = useWorkspaceStore.getState().addContainer('api', 'Web')
+    const c2 = useWorkspaceStore.getState().addContainer('api', 'DB')
+    useWorkspaceStore.getState().addRelationship(c1, c2, 'reads')
+    const containerViewKey = useWorkspaceStore.getState().addView('container', 'api', 'API Containers')
+    useWorkspaceStore.getState().setActiveView(containerViewKey)
+
+    // 'alice' (a Person) is invalid in a container view — gets skipped — while
+    // c1/c2 (valid, same parent system) get pasted along with their relationship.
+    useWorkspaceStore.getState().selectElements(['alice', c1, c2])
+    useWorkspaceStore.getState().copySelection()
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toHaveLength(2)
+    const ws = useWorkspaceStore.getState().workspace!
+    const clonedRel = ws.model.relationships.find(r => newIds.includes(r.sourceId) && newIds.includes(r.destinationId))
+    expect(clonedRel).toBeDefined()
   })
 })
 

@@ -33,17 +33,24 @@ export const createClipboardSlice: StateCreator<
     const ids = get().clipboardElementIds
     if (ids.length === 0) return []
     let createdIds: string[] = []
+    let skippedCount = 0
     set((s) => {
       if (!s.workspace || !s.activeViewKey) return
-      createdIds = pasteElementsFromClipboard(s.workspace, ids, s.activeViewKey, () => nanoid(8))
+      const result = pasteElementsFromClipboard(s.workspace, ids, s.activeViewKey, () => nanoid(8))
+      createdIds = result.createdIds
+      skippedCount = result.skippedCount
       if (createdIds.length === 0) return
       pushUndoSnapshot(s)
       s.selectedElementIds = createdIds
       s.selectedRelationshipId = null
       s.selectedGroupId = null
     })
-    if (createdIds.length > 0) {
+    if (skippedCount > 0) {
+      announce(`${createdIds.length} pasted, ${skippedCount} skipped`)
+    } else if (createdIds.length > 0) {
       announce(createdIds.length === 1 ? '1 pasted' : `${createdIds.length} pasted`)
+    }
+    if (createdIds.length > 0) {
       get().revalidateScope()
     }
     return createdIds
