@@ -51,3 +51,9 @@ scorecard-fixes.md
 *.sln
 *.sw?
 coverage/
+
+# loop-tool runtime artifacts
+.loop/logs/
+.loop/REPORT.md
+.loop/BLOCKED.md
+.loop/test-count
