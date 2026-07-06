@@ -278,37 +278,37 @@ export function buildInitialViewContent(
 }
 
 /**
- * Duplicate the given elements within the active view. Mutates the workspace in
- * place — clones each model element with a new ID and a "<name> copy" name,
- * mirrors the auto-add-to-sibling-views behaviour of addPerson/Container/
- * Component, and clones intra-set relationships so the cloned subgraph
- * preserves its internal connectivity.
+ * Shared clone engine behind duplicateElementsInTree and
+ * pasteElementsFromClipboard. Mutates the workspace in place — clones each
+ * model element with a new ID and a "<name> copy" name, mirrors the
+ * auto-add-to-sibling-views behaviour of addPerson/Container/Component,
+ * places each clone into `view` at the position `computePosition` returns,
+ * and clones intra-set relationships so the cloned subgraph preserves its
+ * internal connectivity.
  *
  * Returns the array of newly-created element IDs (in the order they were
- * created). Empty array means no elements were duplicated.
+ * created). Empty array means no elements were cloned.
  */
-export function duplicateElementsInTree(
+function cloneElementsIntoView(
   ws: Workspace,
   ids: string[],
-  activeViewKey: string,
+  view: View,
+  computePosition: (id: string, index: number) => { x: number; y: number },
   nanoid: () => string,
 ): string[] {
   const newIds: string[] = []
-  const view = findViewHelper(ws, activeViewKey)
-  if (!view) return newIds
+  const activeViewKey = view.key
 
   const uniqueIds = [...new Set(ids)]
   if (uniqueIds.length === 0) return newIds
 
   const idMapping = new Map<string, string>()
 
-  for (const id of uniqueIds) {
+  uniqueIds.forEach((id, index) => {
     const element = findElementHelper(ws, id)
-    if (!element) continue
+    if (!element) return
 
-    const inView = view.elements.find((e) => e.id === id)
-    const offsetX = (inView?.x ?? 200) + 60
-    const offsetY = (inView?.y ?? 200) + 30
+    const { x: offsetX, y: offsetY } = computePosition(id, index)
     const newId = nanoid()
     let cloned = false
 
@@ -359,7 +359,7 @@ export function duplicateElementsInTree(
       }
     }
 
-    if (!cloned) continue
+    if (!cloned) return
     idMapping.set(id, newId)
     newIds.push(newId)
     view.elements.push({ id: newId, x: offsetX, y: offsetY })
@@ -400,7 +400,7 @@ export function duplicateElementsInTree(
         }
       }
     }
-  }
+  })
 
   // Duplicate relationships that connect two elements within the duplicated set
   // so the cloned subgraph keeps its internal connectivity.
@@ -431,6 +431,56 @@ export function duplicateElementsInTree(
   // reader rebuilds it against the post-mutation tree.
   invalidateElementIndex(ws)
   return newIds
+}
+
+/**
+ * Duplicate the given elements within the active view. Fresh IDs, "<name>
+ * copy" names, deep-copies children, clones intra-set relationships. See
+ * cloneElementsIntoView for the shared engine. Positions each clone at
+ * (originalX+60, originalY+30), falling back to (260, 230) when the
+ * original has no position in the view.
+ */
+export function duplicateElementsInTree(
+  ws: Workspace,
+  ids: string[],
+  activeViewKey: string,
+  nanoid: () => string,
+): string[] {
+  const view = findViewHelper(ws, activeViewKey)
+  if (!view) return []
+  return cloneElementsIntoView(ws, ids, view, (id) => {
+    const inView = view.elements.find((e) => e.id === id)
+    return { x: (inView?.x ?? 200) + 60, y: (inView?.y ?? 200) + 30 }
+  }, nanoid)
+}
+
+/**
+ * Paste clipboard-buffered element IDs as new deep-copied elements into
+ * `targetViewKey` (which may differ from the view they were copied from).
+ * Same clone engine as duplicateElementsInTree; elements already present in
+ * the target view are offset from their existing position, elements with no
+ * position there (the common cross-view-paste case) are staggered so
+ * multiple pastes don't stack on one point. IDs that no longer resolve to a
+ * live element (deleted after copy, before paste) are silently skipped.
+ */
+export function pasteElementsFromClipboard(
+  ws: Workspace,
+  ids: string[],
+  targetViewKey: string,
+  nanoid: () => string,
+): string[] {
+  const view = findViewHelper(ws, targetViewKey)
+  if (!view) return []
+  let staggerIndex = 0
+  return cloneElementsIntoView(ws, ids, view, (id) => {
+    const inView = view.elements.find((e) => e.id === id)
+    if (inView?.x !== undefined && inView?.y !== undefined) {
+      return { x: inView.x + 60, y: inView.y + 30 }
+    }
+    const position = { x: 200 + staggerIndex * 60, y: 200 + staggerIndex * 40 }
+    staggerIndex++
+    return position
+  }, nanoid)
 }
 
 /**

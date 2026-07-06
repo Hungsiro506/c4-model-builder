@@ -4,6 +4,7 @@ import type { WorkspaceState } from './workspace-types'
 import { createFilterSlice } from './slices/filter-slice'
 import { createUiSlice } from './slices/ui-slice'
 import { createSelectionSlice } from './slices/selection-slice'
+import { createClipboardSlice } from './slices/clipboard-slice'
 import { createNavigationSlice } from './slices/navigation-slice'
 import { createElementSlice } from './slices/element-slice'
 import { createGroupSlice } from './slices/group-slice'
@@ -45,6 +46,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     ...createFilterSlice(...a),
     ...createUiSlice(...a),
     ...createSelectionSlice(...a),
+    ...createClipboardSlice(...a),
     ...createNavigationSlice(...a),
     ...createLifecycleSlice(...a),
     ...createElementSlice(...a),

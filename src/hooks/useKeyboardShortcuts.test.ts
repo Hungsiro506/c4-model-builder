@@ -42,6 +42,11 @@ function press(key: string, opts: { shift?: boolean } = {}) {
   window.dispatchEvent(ev)
 }
 
+function pressMod(key: string) {
+  const ev = new KeyboardEvent('keydown', { key, metaKey: true, bubbles: true })
+  window.dispatchEvent(ev)
+}
+
 beforeEach(() => useWorkspaceStore.getState().closeWorkspace())
 
 describe('useKeyboardShortcuts — delete semantics', () => {
@@ -100,6 +105,43 @@ describe('useKeyboardShortcuts — delete semantics', () => {
     const w = useWorkspaceStore.getState().workspace!
     expect(w.model.softwareSystems.find(s => s.id === 'sys')).toBeDefined()
     expect(useWorkspaceStore.getState().pendingDelete).toBeNull()
+  })
+})
+
+describe('useKeyboardShortcuts — copy/paste', () => {
+  it('mod+c copies the selection, mod+v pastes it as new elements', () => {
+    useWorkspaceStore.getState().loadWorkspace(makeWs())
+    useWorkspaceStore.getState().setActiveView('land')
+    useWorkspaceStore.getState().selectElements(['peer'])
+    renderHook(() => useKeyboardShortcuts())
+
+    pressMod('c')
+    expect(useWorkspaceStore.getState().clipboardElementIds).toEqual(['peer'])
+
+    pressMod('v')
+    const w = useWorkspaceStore.getState().workspace!
+    expect(w.model.softwareSystems).toHaveLength(3)
+    expect(useWorkspaceStore.getState().selectedElementIds).toHaveLength(1)
+  })
+
+  it('mod+c with no selection is a no-op', () => {
+    useWorkspaceStore.getState().loadWorkspace(makeWs())
+    useWorkspaceStore.getState().setActiveView('land')
+    useWorkspaceStore.getState().selectElements([])
+    renderHook(() => useKeyboardShortcuts())
+
+    pressMod('c')
+    expect(useWorkspaceStore.getState().clipboardElementIds).toEqual([])
+  })
+
+  it('mod+v with an empty buffer is a no-op', () => {
+    useWorkspaceStore.getState().loadWorkspace(makeWs())
+    useWorkspaceStore.getState().setActiveView('land')
+    renderHook(() => useKeyboardShortcuts())
+
+    pressMod('v')
+    const w = useWorkspaceStore.getState().workspace!
+    expect(w.model.softwareSystems).toHaveLength(2)
   })
 })
 

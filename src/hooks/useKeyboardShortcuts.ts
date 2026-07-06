@@ -71,6 +71,12 @@ const GLOBAL_SHORTCUTS: Record<string, KeyHandler> = {
   'mod+d': (store) => {
     if (store.selectedElementIds.length > 0) store.duplicateElements(store.selectedElementIds)
   },
+  'mod+c': (store) => {
+    if (store.selectedElementIds.length > 0) store.copySelection()
+  },
+  'mod+v': (store) => {
+    if (store.clipboardElementIds.length > 0) store.pasteClipboard()
+  },
   'mod+a': (store) => {
     if (store.workspace && store.activeViewKey) {
       const view = getActiveView(store.workspace, store.activeViewKey)

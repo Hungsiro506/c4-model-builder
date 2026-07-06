@@ -3606,6 +3606,144 @@ describe('duplicateElements — container and component sibling view auto-add', 
   })
 })
 
+// ─── copySelection / pasteClipboard ────────────────────────────────────
+
+describe('copySelection / pasteClipboard', () => {
+  let viewKey: string
+
+  beforeEach(() => {
+    useWorkspaceStore.setState({
+      workspace: makeWorkspace(),
+      activeViewKey: null,
+      selectedElementIds: [],
+      selectedRelationshipId: null,
+      selectedGroupId: null,
+      clipboardElementIds: [],
+      undoStack: [],
+      redoStack: [],
+      viewHistory: [],
+    })
+    viewKey = useWorkspaceStore.getState().addView('systemLandscape', undefined, 'Landscape')
+    useWorkspaceStore.getState().toggleElementInView(viewKey, 'alice')
+    useWorkspaceStore.getState().toggleElementInView(viewKey, 'api')
+  })
+
+  it('copySelection stores selected ids in the clipboard buffer without touching selection or model', () => {
+    useWorkspaceStore.getState().selectElements(['alice'])
+    const wsBefore = useWorkspaceStore.getState().workspace
+    useWorkspaceStore.getState().copySelection()
+    expect(useWorkspaceStore.getState().clipboardElementIds).toEqual(['alice'])
+    expect(useWorkspaceStore.getState().selectedElementIds).toEqual(['alice'])
+    expect(useWorkspaceStore.getState().workspace).toBe(wsBefore)
+  })
+
+  it('copySelection with an empty selection is a no-op', () => {
+    useWorkspaceStore.getState().selectElements([])
+    useWorkspaceStore.getState().copySelection()
+    expect(useWorkspaceStore.getState().clipboardElementIds).toEqual([])
+  })
+
+  it('pasteClipboard creates a new element with a fresh id and deduped copy name', () => {
+    useWorkspaceStore.getState().selectElements(['alice'])
+    useWorkspaceStore.getState().copySelection()
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toHaveLength(1)
+    expect(newIds[0]).not.toBe('alice')
+    const ws = useWorkspaceStore.getState().workspace!
+    const clone = ws.model.people.find(p => p.id === newIds[0])
+    expect(clone?.name).toBe('Alice copy')
+  })
+
+  it('pasteClipboard deep-copies a system with its containers and components', () => {
+    const containerId = useWorkspaceStore.getState().addContainer('api', 'Backend')
+    useWorkspaceStore.getState().addComponent(containerId, 'Auth')
+    useWorkspaceStore.getState().selectElements(['api'])
+    useWorkspaceStore.getState().copySelection()
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toHaveLength(1)
+    const ws = useWorkspaceStore.getState().workspace!
+    const clone = ws.model.softwareSystems.find(s => s.id === newIds[0])!
+    expect(clone.containers).toHaveLength(1)
+    expect(clone.containers[0].components).toHaveLength(1)
+    expect(clone.containers[0].components[0].name).toBe('Auth')
+  })
+
+  it('pasteClipboard re-creates a relationship between two pasted copies', () => {
+    useWorkspaceStore.getState().addRelationship('alice', 'api', 'Uses')
+    const relsBefore = useWorkspaceStore.getState().workspace!.model.relationships.length
+    useWorkspaceStore.getState().selectElements(['alice', 'api'])
+    useWorkspaceStore.getState().copySelection()
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toHaveLength(2)
+    const ws = useWorkspaceStore.getState().workspace!
+    expect(ws.model.relationships).toHaveLength(relsBefore + 1)
+    const clonedRel = ws.model.relationships.find(r => newIds.includes(r.sourceId) && newIds.includes(r.destinationId))
+    expect(clonedRel).toBeDefined()
+  })
+
+  it('pasted elements become the new selection', () => {
+    useWorkspaceStore.getState().selectElements(['alice'])
+    useWorkspaceStore.getState().copySelection()
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(useWorkspaceStore.getState().selectedElementIds).toEqual(newIds)
+  })
+
+  it('a single paste is one undo step that removes everything it created', () => {
+    const peopleBefore = useWorkspaceStore.getState().workspace!.model.people.length
+    useWorkspaceStore.getState().selectElements(['alice', 'api'])
+    useWorkspaceStore.getState().copySelection()
+    useWorkspaceStore.getState().pasteClipboard()
+    useWorkspaceStore.getState().undo()
+    const ws = useWorkspaceStore.getState().workspace!
+    expect(ws.model.people).toHaveLength(peopleBefore)
+    expect(ws.model.softwareSystems.filter(s => s.name.includes('copy'))).toHaveLength(0)
+  })
+
+  it('pasteClipboard with an empty buffer is a no-op', () => {
+    const peopleBefore = useWorkspaceStore.getState().workspace!.model.people.length
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toEqual([])
+    expect(useWorkspaceStore.getState().workspace!.model.people).toHaveLength(peopleBefore)
+  })
+
+  it('buffer persists across pastes: copy once, paste twice yields two independent sets', () => {
+    useWorkspaceStore.getState().selectElements(['alice'])
+    useWorkspaceStore.getState().copySelection()
+    const firstIds = useWorkspaceStore.getState().pasteClipboard()
+    const secondIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(firstIds).toHaveLength(1)
+    expect(secondIds).toHaveLength(1)
+    expect(firstIds[0]).not.toBe(secondIds[0])
+    const ws = useWorkspaceStore.getState().workspace!
+    expect(ws.model.people.filter(p => p.name.includes('copy'))).toHaveLength(2)
+  })
+
+  it('staggers multiple pasted elements that have no source position in the target view', () => {
+    // Paste into a brand-new view the copied elements were never part of.
+    useWorkspaceStore.getState().selectElements(['alice', 'api'])
+    useWorkspaceStore.getState().copySelection()
+    const otherView = useWorkspaceStore.getState().addView('systemLandscape', undefined, 'Other')
+    useWorkspaceStore.getState().setActiveView(otherView)
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toHaveLength(2)
+    const ws = useWorkspaceStore.getState().workspace!
+    const view = ws.views.systemLandscapeViews.find(v => v.key === otherView)!
+    const positions = newIds.map(id => view.elements.find(e => e.id === id))
+    expect(positions[0]!.x).not.toBe(positions[1]!.x)
+  })
+
+  it('silently skips a copied element that was deleted before paste', () => {
+    useWorkspaceStore.getState().selectElements(['alice', 'api'])
+    useWorkspaceStore.getState().copySelection()
+    useWorkspaceStore.getState().deleteElements(['alice'])
+    const newIds = useWorkspaceStore.getState().pasteClipboard()
+    expect(newIds).toHaveLength(1)
+    const ws = useWorkspaceStore.getState().workspace!
+    const clone = ws.model.softwareSystems.find(s => s.id === newIds[0])!
+    expect(clone.name).toContain('copy')
+  })
+})
+
 // ─── updateElement — url field ────────────────────────────────────────────────
 
 describe('updateElement — url', () => {
