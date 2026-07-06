@@ -34,10 +34,10 @@
         "When ALL copied elements are invalid for the active view, paste creates nothing, announces that nothing was pasted, and leaves the buffer intact.",
         "Skipping invalid elements does not break relationship cloning among the elements that WERE pasted."
       ],
-      "passes": false,
-      "status": "todo",
+      "passes": true,
+      "status": "done",
       "attempts": 0,
-      "notes": ""
+      "notes": "Done. Added isElementValidForView(ws, element, view) in workspace-helpers.ts — deliberately does NOT reuse getCreatableTypes' canCreatePerson/canCreateSystem flags directly, because those return true for container views too (Structurizr lets you add people/external systems as actors on a container diagram via AddElementPanel). The PRD's S2 acceptance explicitly says person/system paste must be skipped in Container/Component views, so the check is done directly against view.type instead (landscape/context only for person/system; container view scoped to own parent system for Container; component view scoped to own parent container for Component — these two do mirror canCreateContainer/canCreateComponent semantics). pasteElementsFromClipboard's return type changed from string[] to {createdIds, skippedCount} (internal helper, not store-facing — clipboard-slice.ts destructures it; the public pasteClipboard() store action still returns string[] unchanged, so no test/consumer outside workspace-helpers.ts needed updating). Deleted-before-paste ids (S1's silent-skip case) do NOT count toward skippedCount/announcement — only scope-invalid ids do, per S2's distinct acceptance bullet. Announcement is unified as `${created} pasted, ${skipped} skipped` whenever skippedCount>0 (covers both the partial-skip and the all-invalid '0 pasted, N skipped' cases); plain 'N pasted' only when nothing was skipped. Full npm test (1380 passed), typecheck, and lint all clean."
     }
   ]
 }
