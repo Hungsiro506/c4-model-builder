@@ -38,10 +38,26 @@ Deterministic, no AI/ML. Manual node positions override dagre and persist in the
 - `src/lib/canvasLayout.ts` — dagre layout.
 - `src/components/canvas/canvasBuilders.ts` — builds React Flow nodes/edges from the model;
   applies tag styles (`getElementStyle`, relationship styles at the edge builder).
-- `src/store/slices/` — zustand slices (navigation, element, relationship, view, undo, etc.).
+- `src/store/slices/` — zustand slices. Full set: `navigation-slice` (current view /
+  breadcrumb), `element-slice` (add/edit/delete people, systems, containers, components),
+  `relationship-slice`, `view-slice` (view CRUD), `selection-slice` (multi-select),
+  `group-slice`, `filter-slice`, `table-slice` (DB table view), `tag-style-slice`
+  (tag → style), `ui-slice` (dialogs, panels, viewport), `lifecycle-slice` (dirty / save
+  state), `undo-slice` (undo/redo history).
 - `src/lib/fileIO.ts` — File System Access API transport (single file). `folderIO.ts` =
   folder collections (Chromium only; Firefox/Safari fall back to single-file).
+- `src/lib/storage/` — the storage seam (Pillar 2): `types.ts` (store interface),
+  `localFileStore.ts`, `localFolderStore.ts`, `index.ts` (picks the impl per browser).
 - `src/lib/impliedRelationships.ts` — computes implied (parent-level) relationships.
+- `src/lib/dsl/lexer.ts` — tokenizer feeding the parser; `auto-views.ts` — default view
+  generation when the DSL declares none.
+- `src/lib/templates/` — built-in starter workspaces (`blank`, `bigBank`, `monolith`,
+  `microservices`, `eventDriven`).
+- `src/lib/observability/` — opt-in, privacy-gated: `sentry.ts`, `cloudflareAnalytics.ts`,
+  `privacySignals.ts` (Do-Not-Track / consent). No PII, no diagram content leaves device.
+- `src/components/` — beyond `canvas/`: `views/` (view create dialog), `dialogs/`
+  (export), `command-palette/`, `search/`, `settings/` (canvas settings), `welcome/`
+  (startup + folder-collection UI), `layout/`, `shared/`.
 
 ## Commands
 
@@ -56,7 +72,11 @@ Deterministic, no AI/ML. Manual node positions override dagre and persist in the
   `parser-styles.ts`. Tag an element/relationship, add a style for that tag → colored.
 - Tests: prefer DSL round-trip tests for parser/serializer changes; Playwright E2E for
   canvas/interaction behavior. E2E harness: `e2e/fixtures/workspace.ts`.
-- Test hooks are exposed on `window` (e.g. `__testParseAndLoad`, `__testGetWorkspace`).
+- Test hooks are exposed on `window` (for E2E). Full set: `__testParseAndLoad`,
+  `__testGetWorkspace`, `__testStore`, `__testLoadBlank`, `__testLoadSample`,
+  `__testLoadTemplate`, `__testSetView`, `__testListViews`, `__testRelayout`,
+  `__testExpand`, `__testCollapse`, `__testDeleteElements`, `__testAddGroup`,
+  `__testAddTable`, `__testAddColumn`, `__testUpdateColumn`, `__testAddFkEdge`.
 
 ## Active work
 
