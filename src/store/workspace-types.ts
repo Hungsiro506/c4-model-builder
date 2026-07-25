@@ -139,6 +139,11 @@ export interface WorkspaceState extends UndoState {
   selectGroup: (id: string | null) => void
   clearSelection: () => void
 
+  // Clipboard (in-app buffer of copied element ids; deferred cross-view paste)
+  clipboardElementIds: string[]
+  copySelection: () => void
+  pasteClipboard: () => string[]
+
   // Element CRUD
   addPerson: (name: string, position?: { x: number; y: number }, location?: 'Internal' | 'External') => string
   addSoftwareSystem: (name: string, position?: { x: number; y: number }, location?: 'Internal' | 'External') => string

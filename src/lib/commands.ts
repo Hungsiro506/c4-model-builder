@@ -5,6 +5,7 @@ import {
   LayoutGrid, Search, Save, Settings, Monitor,
   Presentation, FolderOpen, Image, FileCode, Copy, Plus,
   Highlighter, MousePointerClick, RotateCcw, CircleHelp,
+  ClipboardCopy, ClipboardPaste,
 } from 'lucide-react'
 import { useWorkspaceStore, getCreatableTypes, getActiveView, getAllViews, isFocalScopeElement } from '@/store/workspace'
 import { computeCascadeImpact } from '@/store/workspace-helpers'
@@ -140,6 +141,26 @@ export function getCommands(reactFlow: ReactFlowInstance | null): Command[] {
       keywords: ['duplicate', 'copy', 'clone'],
       when: () => store().selectedElementIds.length > 0,
       execute: () => { store().duplicateElements(store().selectedElementIds) },
+    },
+    {
+      id: 'copy-selection',
+      label: 'Copy selection',
+      category: 'edit',
+      icon: ClipboardCopy,
+      shortcut: `${mod}C`,
+      keywords: ['copy', 'clipboard'],
+      when: () => store().selectedElementIds.length > 0,
+      execute: () => { store().copySelection() },
+    },
+    {
+      id: 'paste',
+      label: 'Paste',
+      category: 'edit',
+      icon: ClipboardPaste,
+      shortcut: `${mod}V`,
+      keywords: ['paste', 'clipboard'],
+      when: () => store().clipboardElementIds.length > 0,
+      execute: () => { store().pasteClipboard() },
     },
     {
       id: 'delete-selected',

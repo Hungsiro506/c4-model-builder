@@ -39,6 +39,7 @@ export const createLifecycleSlice: StateCreator<
       selectedElementIds: [],
       selectedRelationshipId: null,
       selectedGroupId: null,
+      clipboardElementIds: [], // a stale buffer would paste ids from the previous workspace
       focusElementId: null, // prevent stale scroll-to signal from a previous workspace
       pendingDelete: null,  // dismiss any in-flight delete confirmation from a previous workspace
       pendingZoomConfirm: null,
@@ -70,6 +71,7 @@ export const createLifecycleSlice: StateCreator<
       selectedElementIds: [],
       selectedRelationshipId: null,
       selectedGroupId: null,
+      clipboardElementIds: [],
       focusElementId: null,
       pendingDelete: null, // dismiss any in-flight delete confirmation dialog
       pendingZoomConfirm: null,

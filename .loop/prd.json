@@ -1,0 +1,43 @@
+{
+  "feature": "Copy & Paste elements",
+  "branch": "loop/copy-paste-elements",
+  "stories": [
+    {
+      "id": "S1",
+      "story": "As a user, I press Cmd/Ctrl+C to copy selected elements into a clipboard buffer, and Cmd/Ctrl+V to paste them as new deep-copied elements into the current view (including a view different from where I copied).",
+      "acceptance": [
+        "With >=1 element selected, Cmd/Ctrl+C stores those element ids in the clipboard buffer (store state); non-destructive (selection and model unchanged); announces 'N copied'.",
+        "Cmd/Ctrl+C with an empty selection is a no-op; buffer unchanged.",
+        "Cmd/Ctrl+V with a non-empty buffer creates new elements in the active view: each has a fresh id and a '<name> copy' deduped name, and deep-copies its children (copied system brings its containers+components; copied container brings its components).",
+        "If two copied elements had a relationship between them, paste re-creates that relationship between the two new copies.",
+        "After paste, the newly-created elements become the selection.",
+        "A single paste is one undo step: one Cmd/Ctrl+Z removes all pasted elements at once.",
+        "Cmd/Ctrl+V with an empty buffer is a no-op.",
+        "Buffer persists across pastes: copy once, paste twice yields two independent sets of new elements.",
+        "Multiple pasted elements that have no source position in the target view are staggered (distinct x/y), not stacked on one point.",
+        "If a copied element was deleted before paste, it is silently skipped and paste continues with the rest.",
+        "Command palette exposes a 'Copy selection' entry and a 'Paste' entry."
+      ],
+      "passes": true,
+      "status": "done",
+      "attempts": 0,
+      "notes": "Done. clipboardElementIds + copySelection/pasteClipboard added as a new clipboard-slice.ts (composed into workspace.ts). Reused duplicateElementsInTree's clone engine by extracting a shared cloneElementsIntoView(ws, ids, view, computePosition, nanoid) in workspace-helpers.ts — duplicateElementsInTree and the new pasteElementsFromClipboard both call it, only the position-resolver and target view differ (paste staggers by index when the source element has no position in the target view; duplicate keeps its old constant-fallback behavior, unchanged). mod+c/mod+v wired in useKeyboardShortcuts.ts (GLOBAL_SHORTCUTS, so native text-field copy/paste still works while typing). Command palette got 'Copy selection' / 'Paste' entries in commands.ts (no dedicated command-palette test exists in this repo yet — 'Duplicate Selected' isn't tested either, so this matches existing coverage baseline). Full unit coverage added in workspace.test.ts (copySelection/pasteClipboard describe block) covering every acceptance bullet, incl. an explicit sanity check that breaking the stagger logic makes the stagger test fail (verified then reverted). Keyboard-level tests added in useKeyboardShortcuts.test.ts. npm test (1372 passed), typecheck, and lint all clean. S2 (scope-aware paste skipping) is NOT implemented — pasteElementsFromClipboard currently pastes everything unconditionally regardless of view scope; that's next story's job, plug the getCreatableTypes-style checks into pasteElementsFromClipboard's per-id loop (probably needs its own filter before calling cloneElementsIntoView, since skip-and-continue must not break idMapping/relationship cloning among survivors)."
+    },
+    {
+      "id": "S2",
+      "story": "As a user, when I paste into a view whose C4 scope can't legally contain a copied element, that element is skipped and I'm told how many were skipped.",
+      "acceptance": [
+        "A copied Person or Software System pastes only where getCreatableTypes allows it (system landscape / context views); in a Container or Component view it is skipped.",
+        "A copied Container pastes only into a container view scoped to that container's own parent system (canCreateContainer === parentSystemId); anywhere else it is skipped (no re-parenting).",
+        "A copied Component pastes only into a component view scoped to that component's own parent container (canCreateComponent === parentContainerId); anywhere else it is skipped.",
+        "When some copied elements are skipped, paste still creates the valid ones and the announcement names the skip count (e.g. '2 pasted, 1 skipped').",
+        "When ALL copied elements are invalid for the active view, paste creates nothing, announces that nothing was pasted, and leaves the buffer intact.",
+        "Skipping invalid elements does not break relationship cloning among the elements that WERE pasted."
+      ],
+      "passes": true,
+      "status": "done",
+      "attempts": 0,
+      "notes": "Done. Added isElementValidForView(ws, element, view) in workspace-helpers.ts — deliberately does NOT reuse getCreatableTypes' canCreatePerson/canCreateSystem flags directly, because those return true for container views too (Structurizr lets you add people/external systems as actors on a container diagram via AddElementPanel). The PRD's S2 acceptance explicitly says person/system paste must be skipped in Container/Component views, so the check is done directly against view.type instead (landscape/context only for person/system; container view scoped to own parent system for Container; component view scoped to own parent container for Component — these two do mirror canCreateContainer/canCreateComponent semantics). pasteElementsFromClipboard's return type changed from string[] to {createdIds, skippedCount} (internal helper, not store-facing — clipboard-slice.ts destructures it; the public pasteClipboard() store action still returns string[] unchanged, so no test/consumer outside workspace-helpers.ts needed updating). Deleted-before-paste ids (S1's silent-skip case) do NOT count toward skippedCount/announcement — only scope-invalid ids do, per S2's distinct acceptance bullet. Announcement is unified as `${created} pasted, ${skipped} skipped` whenever skippedCount>0 (covers both the partial-skip and the all-invalid '0 pasted, N skipped' cases); plain 'N pasted' only when nothing was skipped. Full npm test (1380 passed), typecheck, and lint all clean."
+    }
+  ]
+}
