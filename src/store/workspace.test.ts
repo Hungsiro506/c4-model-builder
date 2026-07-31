@@ -204,6 +204,76 @@ describe('Group store actions', () => {
   })
 })
 
+// ─── Frame store actions ───────────────────────────────────────────────
+
+describe('Frame store actions', () => {
+  beforeEach(() => {
+    useWorkspaceStore.getState().loadWorkspace(makeWorkspace())
+  })
+
+  it('addFrame creates a frame with the given geometry, label, and members', () => {
+    const id = useWorkspaceStore.getState().addFrame({ x: 10, y: 20, w: 300, h: 200, label: 'Zone', elementIds: ['alice', 'api'] })
+    const ws = useWorkspaceStore.getState().workspace!
+    expect(ws.model.frames).toHaveLength(1)
+    expect(ws.model.frames![0]).toMatchObject({ x: 10, y: 20, w: 300, h: 200, label: 'Zone', elementIds: ['alice', 'api'] })
+    expect(id).toBeTruthy()
+  })
+
+  it('updateFrame patches geometry and label', () => {
+    useWorkspaceStore.getState().addFrame({ x: 0, y: 0, w: 100, h: 100, label: 'Old', elementIds: [] })
+    const id = useWorkspaceStore.getState().workspace!.model.frames![0].id
+    useWorkspaceStore.getState().updateFrame(id, { label: 'New', x: 50 })
+    const ws = useWorkspaceStore.getState().workspace!
+    expect(ws.model.frames![0]).toMatchObject({ label: 'New', x: 50, y: 0, w: 100, h: 100 })
+  })
+
+  it('deleteFrame removes the frame', () => {
+    useWorkspaceStore.getState().addFrame({ x: 0, y: 0, w: 100, h: 100, label: 'Zone', elementIds: [] })
+    const id = useWorkspaceStore.getState().workspace!.model.frames![0].id
+    useWorkspaceStore.getState().deleteFrame(id)
+    expect(useWorkspaceStore.getState().workspace!.model.frames).toHaveLength(0)
+  })
+
+  it('deleteElement prunes the element id from every frame elementIds', () => {
+    useWorkspaceStore.getState().addFrame({ x: 0, y: 0, w: 100, h: 100, label: 'Zone', elementIds: ['alice', 'api'] })
+    useWorkspaceStore.getState().deleteElement('alice')
+    const ws = useWorkspaceStore.getState().workspace!
+    expect(ws.model.frames![0].elementIds).not.toContain('alice')
+    expect(ws.model.frames![0].elementIds).toContain('api')
+  })
+
+  it('addFrame supports undo', () => {
+    useWorkspaceStore.getState().addFrame({ x: 0, y: 0, w: 100, h: 100, label: 'Zone', elementIds: [] })
+    expect(useWorkspaceStore.getState().workspace!.model.frames).toHaveLength(1)
+    useWorkspaceStore.getState().undo()
+    expect(useWorkspaceStore.getState().workspace!.model.frames ?? []).toHaveLength(0)
+  })
+
+  it('updateFrame supports undo', () => {
+    useWorkspaceStore.getState().addFrame({ x: 0, y: 0, w: 100, h: 100, label: 'Original', elementIds: [] })
+    const id = useWorkspaceStore.getState().workspace!.model.frames![0].id
+    useWorkspaceStore.getState().updateFrame(id, { label: 'Updated' })
+    expect(useWorkspaceStore.getState().workspace!.model.frames![0].label).toBe('Updated')
+    useWorkspaceStore.getState().undo()
+    expect(useWorkspaceStore.getState().workspace!.model.frames![0].label).toBe('Original')
+  })
+
+  it('deleteFrame supports undo', () => {
+    useWorkspaceStore.getState().addFrame({ x: 0, y: 0, w: 100, h: 100, label: 'Zone', elementIds: [] })
+    const id = useWorkspaceStore.getState().workspace!.model.frames![0].id
+    useWorkspaceStore.getState().deleteFrame(id)
+    expect(useWorkspaceStore.getState().workspace!.model.frames).toHaveLength(0)
+    useWorkspaceStore.getState().undo()
+    expect(useWorkspaceStore.getState().workspace!.model.frames).toHaveLength(1)
+  })
+
+  it('deleteFrame is a no-op (no undo) when frame ID does not exist', () => {
+    const prevUndoLength = useWorkspaceStore.getState().undoStack.length
+    useWorkspaceStore.getState().deleteFrame('non-existent-frame-id')
+    expect(useWorkspaceStore.getState().undoStack).toHaveLength(prevUndoLength)
+  })
+})
+
 // ─── Relationship and Container Mutations ─────────────────────────────
 
 describe('Relationship and container mutations', () => {

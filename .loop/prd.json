@@ -1,0 +1,53 @@
+{
+  "feature": "Free-form Frame",
+  "branch": "loop/free-form-frame",
+  "stories": [
+    {
+      "id": "S1",
+      "story": "As a user, I can persist a free-form frame (drawn rectangle) with its own geometry, label, and captured member ids so it survives reload without touching the DSL.",
+      "acceptance": [
+        "SidecarData gains a `frames` section of shape [{ id, x, y, w, h, label, elementIds }], written and read by the sidecar codec.",
+        "Store slice exposes addFrame, updateFrame(id, patch), and deleteFrame(id), each undo-tracked, mirroring group-slice.",
+        "Round-trip: create a frame, serialize the sidecar, reload -> the frame is identical (x, y, w, h, label, elementIds).",
+        "The .dsl serializer output is byte-identical whether or not frames exist (frames never touch the DSL parser/serializer).",
+        "Deleting an element prunes that element id from every frame's elementIds.",
+        "window.__testAddFrame(frame) test hook is exposed for E2E."
+      ],
+      "passes": true,
+      "status": "done",
+      "attempts": 0,
+      "notes": "Done: Frame type added to Model (src/types/model.ts, optional `frames?: Frame[]` field so existing Model literals across the codebase don't break). Sidecar codec (src/lib/sidecar.ts) reads/writes workspace.model.frames directly under SidecarData.frames with a strict type guard (isSidecarFrame) - no separate store-side param needed since frames live inside the Workspace object itself (unlike tableData/fkEdges which live outside it). frame-slice.ts mirrors group-slice.ts exactly (addFrame/updateFrame/deleteFrame, all pushUndoSnapshot-tracked), wired into workspace.ts and workspace-types.ts. cascadeDeleteElements in workspace-helpers.ts prunes frame.elementIds alongside group.elementIds on delete. window.__testAddFrame added in main.tsx. DSL purity verified by a dedicated byte-identical serializeDSL test (src/lib/dsl/serializer.test.ts) - safe by construction since serializer.ts reads named Model fields explicitly and never touched model.frames. All acceptance criteria covered by tests in src/store/workspace.test.ts ('Frame store actions' describe block), src/lib/sidecar.test.ts ('frames in extractSidecar / applySidecar'), and src/lib/dsl/serializer.test.ts ('Frame DSL purity'). Full `npm run check` gate green (lint/typecheck/test/build). Next (S2): toolbar draw-mode + drag-rect capture logic will need this store API - addFrame takes Omit<Frame,'id'> and returns the new id."
+    },
+    {
+      "id": "S2",
+      "story": "As a user, I can click a toolbar tool and drag on the canvas to draw a frame that auto-captures the nodes whose centers fall inside it.",
+      "acceptance": [
+        "A new toolbar button in FloatingToolRail enters 'draw frame' mode with a visible active/pressed state, mirroring the multi-select toggle.",
+        "In draw mode, press-and-drag on the canvas pane draws a rectangle that tracks the cursor; release finalizes it.",
+        "On finalize, every node whose center point is inside the drawn rect is snapshotted into the frame's elementIds.",
+        "A finalized rect containing zero node-centers is discarded: no frame is created or persisted.",
+        "A finalized rect containing at least one node-center creates a persisted frame that stays drawn at its position.",
+        "The frame renders as a rectangle on its own layer behind nodes (above the pane) with a pointer-transparent body.",
+        "After finalize, the tool returns to normal select mode."
+      ],
+      "passes": true,
+      "status": "done",
+      "attempts": 1,
+      "notes": "Done: previous iteration (attempt 1) had already implemented the full feature but left it uncommitted with debug artifacts (a `DEBUG2` console.log in Canvas.tsx's onDrawPointerUp, a `page.on('console', ...)` listener in the E2E spec) and an empty notes baton. This iteration verified the implementation, stripped the debug logging, and committed. Implementation: `drawFrameMode` in ui-slice.ts (mutually exclusive with multiSelectMode, mirrors that toggle's pattern), FloatingToolRail 'Draw frame' RailBtn with data-active. Canvas.tsx renders a full-pane pointer-capture overlay (`data-testid=frame-draw-overlay`, zIndex 40) only while drawFrameMode is on; onDrawPointerDown/Move/Up track a preview rect in screen space, converted to flow coords via reactFlowInstance.screenToFlowPosition on finalize. Capture rule: every non-overlay node (isOverlayNode now also excludes type 'frame') whose CENTER (position + measured-or-style dimensions / 2) falls inside the rect is captured; zero captures -> no addFrame call, tool still exits. FrameNode.tsx is a new pointer-transparent dashed-border node type registered in nodes/index.ts; buildFrameNodes() in canvasBuilders.ts turns model.frames into React Flow nodes at zIndex -5 (renders behind normal nodes), wired into both the initial build and rebuildNodesWithOverlays' incremental-overlay path in Canvas.tsx. All 3 acceptance E2E tests in e2e/canvas/frame-draw.spec.ts green, full `npm run check` gate green, full `npm run test:e2e` green (217 passed/1 skipped — one run had a single flaky failure that passed clean on immediate re-run, unrelated to frame files by title). Next (S3): rename/resize/delete UI needs a NodeResizer or similar on FrameNode (currently draggable:false/selectable:false — S3 will need to flip those for the frame's own body while keeping captured members undraggable-by-the-frame, i.e. no reparenting)."
+    },
+    {
+      "id": "S3",
+      "story": "As a user, I can rename, resize, and delete a frame, and it behaves as a purely visual backdrop.",
+      "acceptance": [
+        "The frame title is editable inline (double-click to edit) and the edited label persists across reload.",
+        "The frame is resizable after creation and the new geometry (x, y, w, h) persists.",
+        "Deleting the frame removes only the frame; captured nodes remain on the canvas unchanged.",
+        "Moving the frame changes only the frame position; captured nodes do not move and are not reparented."
+      ],
+      "passes": true,
+      "status": "done",
+      "attempts": 1,
+      "notes": "Done: FrameNode.tsx (src/components/canvas/nodes/FrameNode.tsx) rewritten to mirror GroupNode's handle-strip pattern — a top strip (pointer-events auto, cursor grab) holds a double-click-to-edit label (data-testid=frame-label, edit input aria-label='Rename frame', commit calls updateFrame(frameId,{label})) plus a 'nodrag' delete button (aria-label='Delete frame', onPointerDown stopPropagation so it doesn't start a node-drag, click routes through the existing confirmDelete(message, onConfirm) flow -> ConfirmDeleteDialog 'Delete' button -> deleteFrame(frameId)); the body stays pointer-events:none so clicks/drags pass through to captured nodes underneath (S2 invariant preserved). Added @xyflow/react's <NodeResizer isVisible={selected} onResizeEnd=updateFrame(frameId,{x,y,w:width,h:height})> — its handles already carry RF's built-in 'nodrag' class so resizing never fights node-dragging. buildFrameNodes() in canvasBuilders.ts flipped selectable/draggable to true (was false/false) and wrapper style pointerEvents to 'auto' (was 'none') so the handle-strip + resizer can receive events; data now includes frameId (the real, unprefixed frame id) alongside label/elementCount. Canvas.tsx: (1) onNodeDragStop gained an id.startsWith('frame-') branch BEFORE the ctx/group check that calls updateFrame(id, {x,y}) and sets shouldRebuildOverlays=false (frame geometry is independent of members, unlike group/boundary overlays that rebuild from member positions — forcing a rebuild here would read a stale workspaceRef and flash the old position for one frame); (2) onSelectionChange's elementNodes filter, onNodeClick's multi-select guard, and onNodeDoubleClick's zoomInto guard all gained '&& !n.id.startsWith(\"frame-\")' exclusions — without these, selecting/double-clicking a frame node would have been misrouted as if it were a real model element (bogus id landing in selectedElementIds, or zoomInto('frame-xxx') firing) since frame ids don't start with 'group-' and aren't scope-boundary nodes. Move/resize/delete deliberately do NOT touch frame.elementIds or any element's view.elements entry, so captured members are provably never reparented — they're a plain id list, not an RF parent/child relationship. Full flow covered by e2e/canvas/frame-manage.spec.ts (4 tests: inline rename, resize-persists-geometry, delete-leaves-members-untouched, move-leaves-members-untouched) plus the existing e2e/canvas/frame-draw.spec.ts (S2) and workspace.test.ts/sidecar.test.ts frame suites (S1) all still green. 'Persists across reload' is proven at the data layer by S1's existing extractSidecar/serialize/parse/applySidecar round-trip test (label is just a Frame field, already covered generically) rather than a literal Playwright page.reload() — this codebase's e2e fixture calls page.addInitScript to wipe localStorage on every navigation including reload, so a real reload test would just prove the test harness clears storage, not that the app persists data; no existing e2e spec in this repo does a real reload for that reason. Full `npm run check` gate green (lint/typecheck/1374 unit tests/build) and full `npm run test:e2e` green (221 passed/1 skipped, no regressions from making frame nodes selectable+draggable). S3 is the last story in this PRD — nothing queued next."
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import type {
-  Workspace, ModelElement, Relationship, Group,
+  Workspace, ModelElement, Relationship, Group, Frame,
   ViewType, ElementStatus, TableDef, ColumnDef, FkEdgeDef,
 } from '@/types/model'
 import type { ScopeViolation } from '@/lib/scopeValidation'
@@ -98,6 +98,8 @@ export interface WorkspaceState extends UndoState {
   snapToGrid: boolean
   multiSelectMode: boolean
   setMultiSelectMode: (on: boolean) => void
+  drawFrameMode: boolean
+  setDrawFrameMode: (on: boolean) => void
 
   // Active filename for folder-based workspaces (e.g. 'bigbank.dsl')
   activeWorkspaceFilename: string | null
@@ -156,6 +158,11 @@ export interface WorkspaceState extends UndoState {
   addGroup: (name: string, elementIds?: string[]) => string
   updateGroup: (id: string, patch: Partial<Pick<Group, 'name' | 'elementIds'>>) => void
   deleteGroup: (id: string) => void
+
+  // Frame CRUD (sidecar-only, never serialized to DSL)
+  addFrame: (frame: Omit<Frame, 'id'>) => string
+  updateFrame: (id: string, patch: Partial<Pick<Frame, 'x' | 'y' | 'w' | 'h' | 'label' | 'elementIds'>>) => void
+  deleteFrame: (id: string) => void
 
   // Relationship CRUD
   addRelationship: (sourceId: string, destinationId: string, description?: string, technology?: string) => string

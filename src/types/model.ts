@@ -80,6 +80,20 @@ export interface Group {
   elementIds: string[]
 }
 
+// ─── Frames (sidecar-only, never serialized to DSL) ────────────────────
+
+/** Free-form drawn rectangle capturing a snapshot of node ids. Purely visual
+ *  backdrop — never reparents or moves the captured elements. */
+export interface Frame {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+  label: string
+  elementIds: string[]
+}
+
 export type ModelElement = Person | SoftwareSystem | Container | Component
 
 // ─── Relationships ───────────────────────────────────────────────────
@@ -189,6 +203,8 @@ export interface Model {
   softwareSystems: SoftwareSystem[]
   relationships: Relationship[]
   groups: Group[]
+  /** Sidecar-only, optional — omitted entirely when there are no frames. */
+  frames?: Frame[]
 }
 
 // ─── Workspace ───────────────────────────────────────────────────────

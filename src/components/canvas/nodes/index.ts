@@ -6,6 +6,7 @@ import ComponentNode from './ComponentNode'
 import GroupNode from './GroupNode'
 import BoundaryNode from './BoundaryNode'
 import TableNode from './TableNode'
+import FrameNode from './FrameNode'
 
 export type { C4NodeData } from './types'
 export type { TableNodeData } from './TableNode'
@@ -18,4 +19,5 @@ export const nodeTypes: NodeTypes = {
   table: TableNode,
   group: GroupNode,
   boundary: BoundaryNode,
+  frame: FrameNode,
 }

@@ -13,6 +13,7 @@ export type UiSlice = Pick<WorkspaceState,
   | 'presentationMode' | 'setPresentationMode'
   | 'minimapEnabled' | 'snapToGrid' | 'toggleMinimap' | 'toggleSnapToGrid'
   | 'multiSelectMode' | 'setMultiSelectMode'
+  | 'drawFrameMode' | 'setDrawFrameMode'
   | 'toggleLeftPanel' | 'toggleRightPanel'
   | 'setLeftPanelOpen' | 'setRightPanelOpen'
   | 'setSearchOpen' | 'setCommandPaletteOpen'
@@ -43,6 +44,7 @@ export const createUiSlice: StateCreator<
   minimapEnabled: true,
   snapToGrid: false,
   multiSelectMode: false,
+  drawFrameMode: false,
 
   toggleLeftPanel: () => set((s) => { s.leftPanelOpen = !s.leftPanelOpen }),
   toggleRightPanel: () => set((s) => { s.rightPanelOpen = !s.rightPanelOpen }),
@@ -63,7 +65,8 @@ export const createUiSlice: StateCreator<
 
   toggleMinimap: () => set((s) => { s.minimapEnabled = !s.minimapEnabled }),
   toggleSnapToGrid: () => set((s) => { s.snapToGrid = !s.snapToGrid }),
-  setMultiSelectMode: (on) => set({ multiSelectMode: on }),
+  setMultiSelectMode: (on) => set({ multiSelectMode: on, ...(on ? { drawFrameMode: false } : {}) }),
+  setDrawFrameMode: (on) => set({ drawFrameMode: on, ...(on ? { multiSelectMode: false } : {}) }),
   setPresentationMode: (on) => set({ presentationMode: on }),
 
   confirmDelete: (payload, onConfirm) => set({

@@ -538,6 +538,67 @@ describe('tables in extractSidecar / applySidecar', () => {
   })
 })
 
+// ─── Frames in sidecar ──────────────────────────────────────────────────
+
+describe('frames in extractSidecar / applySidecar', () => {
+  it('extractSidecar includes frames when workspace.model.frames is set', () => {
+    const ws = makeWorkspace()
+    ws.model.frames = [{ id: 'f1', x: 10, y: 20, w: 300, h: 200, label: 'Zone', elementIds: ['alice'] }]
+    const result = extractSidecar(ws)
+    expect(result).not.toBeNull()
+    expect(result!.frames).toEqual([{ id: 'f1', x: 10, y: 20, w: 300, h: 200, label: 'Zone', elementIds: ['alice'] }])
+  })
+
+  it('extractSidecar does NOT include frames when workspace.model.frames is empty/undefined', () => {
+    const ws = makeWorkspace()
+    const result = extractSidecar(ws)
+    expect(result).toBeNull()
+  })
+
+  it('applySidecar restores frames onto workspace.model.frames', () => {
+    const ws = makeWorkspace()
+    applySidecar(ws, {
+      version: 1,
+      frames: [{ id: 'f1', x: 10, y: 20, w: 300, h: 200, label: 'Zone', elementIds: ['alice'] }],
+    })
+    expect(ws.model.frames).toEqual([{ id: 'f1', x: 10, y: 20, w: 300, h: 200, label: 'Zone', elementIds: ['alice'] }])
+  })
+
+  it('frames round-trip through extractSidecar → serialize → parse → applySidecar', () => {
+    const ws = makeWorkspace()
+    ws.model.frames = [{ id: 'f1', x: 10, y: 20, w: 300, h: 200, label: 'Zone', elementIds: ['alice', 'sys1'] }]
+
+    const sidecar = extractSidecar(ws)!
+    const json = serializeSidecar(sidecar)
+    const parsed = parseSidecar(json)!
+
+    const ws2 = makeWorkspace()
+    applySidecar(ws2, parsed)
+    expect(ws2.model.frames).toEqual(ws.model.frames)
+  })
+
+  it('parseSidecar returns null for invalid frames shape (not an array)', () => {
+    expect(parseSidecar(JSON.stringify({
+      version: 1,
+      frames: { f1: { id: 'f1', x: 0, y: 0, w: 1, h: 1, label: 'x', elementIds: [] } },
+    }))).toBeNull()
+  })
+
+  it('parseSidecar returns null for frame with missing required fields', () => {
+    expect(parseSidecar(JSON.stringify({
+      version: 1,
+      frames: [{ id: 'f1', x: 0, y: 0, w: 1, label: 'x', elementIds: [] }], // missing h
+    }))).toBeNull()
+  })
+
+  it('parseSidecar returns null for frame with non-string elementIds entries', () => {
+    expect(parseSidecar(JSON.stringify({
+      version: 1,
+      frames: [{ id: 'f1', x: 0, y: 0, w: 1, h: 1, label: 'x', elementIds: [42] }],
+    }))).toBeNull()
+  })
+})
+
 describe('serializeSidecar / parseSidecar round-trip with tables', () => {
   it('serializes and deserializes tables correctly', () => {
     const sidecar = {

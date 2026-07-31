@@ -39,6 +39,7 @@ import {
   buildTableEdges,
   fkReconnectDecision,
   buildGroupNodes,
+  buildFrameNodes,
   buildBoundaryNodes,
   buildDrillableSet,
   buildBoundaryLayoutClusters,
@@ -156,7 +157,7 @@ function getNestedGroupNodeIds(workspace: Workspace | null | undefined, memberId
 }
 
 function isOverlayNode(node: Pick<Node, 'id' | 'type'>): boolean {
-  return node.type === 'group' || node.type === 'boundary' || node.id.startsWith('group-') || isScopeBoundaryNode(node)
+  return node.type === 'group' || node.type === 'boundary' || node.type === 'frame' || node.id.startsWith('group-') || isScopeBoundaryNode(node)
 }
 
 /** A content node revealed by expand-in-place: it carries a model element but is
@@ -279,7 +280,8 @@ function rebuildNodesWithOverlays(workspace: Workspace, view: View | undefined, 
   const updatedGroups = buildGroupNodes(workspace, workspace.model.groups, contentOnly, boundaryClusters)
   const updatedBoundaries = view ? buildBoundaryNodes(workspace, view, contentOnly, updatedGroups) : []
   const updatedExpandBoundaries = buildExpandBoundaryNodes(contentOnly, expandedIds, workspace, useWorkspaceStore.getState().tableData)
-  const overlays = [...updatedBoundaries, ...updatedExpandBoundaries, ...updatedGroups].map((overlay) => {
+  const updatedFrames = buildFrameNodes(workspace.model.frames)
+  const overlays = [...updatedFrames, ...updatedBoundaries, ...updatedExpandBoundaries, ...updatedGroups].map((overlay) => {
     const previous = previousOverlays.get(overlay.id)
     return previous && sameOverlayGeometry(previous, overlay) ? previous : overlay
   })
@@ -311,6 +313,10 @@ export default function Canvas() {
   const fkEdgesState = useWorkspaceStore((s) => s.fkEdges)
   const selectElements = useWorkspaceStore((s) => s.selectElements)
   const multiSelectMode = useWorkspaceStore((s) => s.multiSelectMode)
+  const drawFrameMode = useWorkspaceStore((s) => s.drawFrameMode)
+  const setDrawFrameMode = useWorkspaceStore((s) => s.setDrawFrameMode)
+  const addFrame = useWorkspaceStore((s) => s.addFrame)
+  const updateFrame = useWorkspaceStore((s) => s.updateFrame)
   const selectRelationship = useWorkspaceStore((s) => s.selectRelationship)
   const selectGroup = useWorkspaceStore((s) => s.selectGroup)
   const clearSelection = useWorkspaceStore((s) => s.clearSelection)
@@ -589,7 +595,8 @@ export default function Canvas() {
     const groupNodes = buildGroupNodes(workspace, workspace.model.groups, expandedNodes, boundaryClusters)
     const boundaryNodes = buildBoundaryNodes(workspace, view, expandedNodes, groupNodes)
     const expandBoundaries = buildExpandBoundaryNodes(expandedNodes, new Set(expandedElementIds), workspace, tableData)
-    const overlayNodes = [...boundaryNodes, ...expandBoundaries, ...groupNodes]
+    const frameNodes = buildFrameNodes(workspace.model.frames)
+    const overlayNodes = [...frameNodes, ...boundaryNodes, ...expandBoundaries, ...groupNodes]
     const allNodes = [...overlayNodes, ...expandedNodes]
 
     // 5. Build final edges using post-layout positions for handle routing.
@@ -1054,7 +1061,7 @@ export default function Canvas() {
       if (multiSelectModeRef.current) return
 
       const groupNodes = selectedNodes.filter(n => n.id.startsWith('group-'))
-      const elementNodes = selectedNodes.filter(n => !n.id.startsWith('group-') && !isScopeBoundaryNode(n))
+      const elementNodes = selectedNodes.filter(n => !n.id.startsWith('group-') && !n.id.startsWith('frame-') && !isScopeBoundaryNode(n))
       const selectElementNodes = (ids: string[]) => {
         const nextIds = [...ids]
         const selectedSet = new Set(nextIds)
@@ -1184,7 +1191,7 @@ export default function Canvas() {
       // Let shift+click go through onSelectionChange (RF handles multi-select natively)
       if (event.shiftKey) return
       if (!multiSelectModeRef.current) return
-      if (node.id.startsWith('group-') || node.id.startsWith('__scope_boundary__')) return
+      if (node.id.startsWith('group-') || node.id.startsWith('frame-') || node.id.startsWith('__scope_boundary__')) return
       event.stopPropagation()
       // Toggle this node in both RF state and store
       setNodes((prev) =>
@@ -1202,7 +1209,7 @@ export default function Canvas() {
 
   const onNodeDoubleClick = useCallback(
     (_event: React.MouseEvent, node: Node) => {
-      if (node.id.startsWith('group-') || isScopeBoundaryNode(node)) return
+      if (node.id.startsWith('group-') || node.id.startsWith('frame-') || isScopeBoundaryNode(node)) return
       if (inspectorTimer.current) {
         clearTimeout(inspectorTimer.current)
         inspectorTimer.current = null
@@ -1228,7 +1235,13 @@ export default function Canvas() {
     (_event: MouseEvent | TouchEvent, node: Node) => {
       let shouldRebuildOverlays = true
       const ctx = overlayDragRef.current
-      if (ctx && node.id === ctx.nodeId) {
+      if (node.id.startsWith('frame-')) {
+        // A frame's rect is independent geometry, not derived from members —
+        // persist its own position only. Captured elementIds are untouched,
+        // so members never move or get reparented.
+        updateFrame(node.id.slice(6), { x: node.position.x, y: node.position.y })
+        shouldRebuildOverlays = false
+      } else if (ctx && node.id === ctx.nodeId) {
         // Persist every member at its final dragged position, then drop the
         // drag context. Reading positions from the live RF state guarantees
         // we capture whatever the last onNodeDrag wrote.
@@ -1271,7 +1284,7 @@ export default function Canvas() {
       // Reset drag flag slightly after stop so any trailing onSelectionChange is still suppressed
       setTimeout(() => { isDragging.current = false }, 50)
     },
-    [updateNodePosition, updateExpandedChildPosition, updateNodePositions, setNodes],
+    [updateNodePosition, updateExpandedChildPosition, updateNodePositions, updateFrame, setNodes],
   )
 
 
@@ -1320,6 +1333,62 @@ export default function Canvas() {
     },
     [reconnectRelationship, setEdges],
   )
+
+  // Draw-frame mode: press-and-drag over the pane draws a rect; on release,
+  // every node whose center falls inside becomes a captured member. A rect
+  // with no captured centers is discarded. Either way the tool exits back to
+  // normal select mode — this mirrors a one-shot draw tool, not a sticky one.
+  const drawStartRef = useRef<{ x: number; y: number } | null>(null)
+  const [drawPreviewRect, setDrawPreviewRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
+
+  const onDrawPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drawStartRef.current = { x: e.clientX, y: e.clientY }
+    const bounds = e.currentTarget.getBoundingClientRect()
+    setDrawPreviewRect({ left: e.clientX - bounds.left, top: e.clientY - bounds.top, width: 0, height: 0 })
+  }, [])
+
+  const onDrawPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const start = drawStartRef.current
+    if (!start) return
+    const bounds = e.currentTarget.getBoundingClientRect()
+    const left = Math.min(start.x, e.clientX) - bounds.left
+    const top = Math.min(start.y, e.clientY) - bounds.top
+    const width = Math.abs(e.clientX - start.x)
+    const height = Math.abs(e.clientY - start.y)
+    setDrawPreviewRect({ left, top, width, height })
+  }, [])
+
+  const onDrawPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const start = drawStartRef.current
+    drawStartRef.current = null
+    setDrawPreviewRect(null)
+    setDrawFrameMode(false)
+    if (!start) return
+
+    const p1 = reactFlowInstance.screenToFlowPosition({ x: start.x, y: start.y })
+    const p2 = reactFlowInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY })
+    const x = Math.min(p1.x, p2.x)
+    const y = Math.min(p1.y, p2.y)
+    const w = Math.abs(p2.x - p1.x)
+    const h = Math.abs(p2.y - p1.y)
+
+    const elementIds = reactFlowInstance
+      .getNodes()
+      .filter((n) => !isOverlayNode(n))
+      .filter((n) => {
+        const nodeWidth = n.measured?.width ?? (Number(n.style?.width) || 200)
+        const nodeHeight = n.measured?.height ?? (Number(n.style?.height) || 100)
+        const cx = n.position.x + nodeWidth / 2
+        const cy = n.position.y + nodeHeight / 2
+        return cx >= x && cx <= x + w && cy >= y && cy <= y + h
+      })
+      .map((n) => n.id)
+
+    if (elementIds.length === 0) return
+    addFrame({ x, y, w, h, label: 'Frame', elementIds })
+  }, [reactFlowInstance, setDrawFrameMode, addFrame])
 
   const onPaneClick = useCallback(() => {
     if (inspectorTimer.current) { clearTimeout(inspectorTimer.current); inspectorTimer.current = null }
@@ -1476,6 +1545,36 @@ export default function Canvas() {
           </defs>
         </svg>
       </ReactFlow>
+      {drawFrameMode && (
+        <div
+          data-testid="frame-draw-overlay"
+          onPointerDown={onDrawPointerDown}
+          onPointerMove={onDrawPointerMove}
+          onPointerUp={onDrawPointerUp}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 40,
+            cursor: 'crosshair',
+            touchAction: 'none',
+          }}
+        >
+          {drawPreviewRect && (
+            <div
+              style={{
+                position: 'absolute',
+                left: drawPreviewRect.left,
+                top: drawPreviewRect.top,
+                width: drawPreviewRect.width,
+                height: drawPreviewRect.height,
+                border: '2px dashed var(--color-accent)',
+                background: 'var(--color-tint-accent-faint)',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+        </div>
+      )}
       {canvasGuideOpen && <CanvasGuide onClose={closeCanvasGuide} />}
     </div>
   )

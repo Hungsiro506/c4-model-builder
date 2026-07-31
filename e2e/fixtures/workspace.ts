@@ -158,6 +158,30 @@ export class WorkspaceHelper {
     )
   }
 
+  /** Toggle draw-frame mode and drag a rect around the named node's bounding
+   *  box, mirroring the toolbar drag-to-capture flow (e2e/canvas/frame-draw.spec.ts). */
+  async drawFrameAroundNode(name: string) {
+    const drawBtn = this.page.getByRole('button', { name: /Draw frame/ })
+    await drawBtn.click()
+    await expect(drawBtn).toHaveAttribute('data-active', 'true')
+
+    const node = await this.getNodeByName(name)
+    const box = await node.boundingBox()
+    if (!box) throw new Error(`node ${name} has no bounding box`)
+
+    const margin = 30
+    const startX = Math.max(5, box.x - margin)
+    const startY = Math.max(5, box.y - margin)
+    const endX = box.x + box.width + margin
+    const endY = box.y + box.height + margin
+
+    await this.page.mouse.move(startX, startY)
+    await this.page.mouse.down()
+    await this.page.mouse.move(endX, endY, { steps: 10 })
+    await this.page.mouse.up()
+    await this.page.waitForTimeout(300)
+  }
+
   async deleteElements(elementIds: string[]) {
     await this.page.evaluate(
       (ids) => (window as Record<string, unknown>).__testDeleteElements?.(ids),

@@ -1,4 +1,4 @@
-import type { Workspace, ElementStatus, LineStyle, TableDef, FkEdgeDef } from '@/types/model'
+import type { Workspace, ElementStatus, LineStyle, TableDef, FkEdgeDef, Frame } from '@/types/model'
 import { allViewsOf } from '@/store/workspace-helpers'
 import { createLogger } from '@/lib/logger'
 import { isFiniteNumber, isRecord, isRecordOf } from '@/lib/guards'
@@ -82,6 +82,8 @@ export interface SidecarData {
   tables?: Record<string, SidecarTable[]>
   /** FK edge definitions, keyed by container ID. Sidecar-only, never in DSL. */
   fkEdges?: Record<string, SidecarFkEdge[]>
+  /** Free-form drawn frames. Sidecar-only, never in DSL. */
+  frames?: Frame[]
 }
 
 function isSidecarElement(value: unknown): value is SidecarElement {
@@ -149,6 +151,16 @@ function isSidecarTable(value: unknown): value is SidecarTable {
   return true
 }
 
+function isSidecarFrame(value: unknown): value is Frame {
+  if (!isRecord(value)) return false
+  if (typeof value.id !== 'string') return false
+  if (!isFiniteNumber(value.x) || !isFiniteNumber(value.y)) return false
+  if (!isFiniteNumber(value.w) || !isFiniteNumber(value.h)) return false
+  if (typeof value.label !== 'string') return false
+  if (!Array.isArray(value.elementIds) || !value.elementIds.every((id) => typeof id === 'string')) return false
+  return true
+}
+
 function isSidecarData(value: unknown): value is SidecarData {
   if (!isRecord(value) || value.version !== 1) return false
   if ('elements' in value && value.elements !== undefined && !isRecordOf(value.elements, isSidecarElement)) return false
@@ -165,6 +177,9 @@ function isSidecarData(value: unknown): value is SidecarData {
     for (const edgeList of Object.values(value.fkEdges)) {
       if (!Array.isArray(edgeList) || !edgeList.every(isSidecarFkEdge)) return false
     }
+  }
+  if ('frames' in value && value.frames !== undefined) {
+    if (!Array.isArray(value.frames) || !value.frames.every(isSidecarFrame)) return false
   }
   return true
 }
@@ -210,6 +225,12 @@ export function extractSidecar(
     if (Object.keys(viewEntry).length > 0) views[view.key] = viewEntry
   }
   if (Object.keys(views).length > 0) sidecar.views = views
+
+  // Frames: free-form drawn rectangles, never in DSL
+  if (workspace.model.frames?.length) {
+    sidecar.frames = workspace.model.frames.map(f => ({ ...f, elementIds: [...f.elementIds] }))
+    hasData = true
+  }
 
   // Tables: database table definitions keyed by container ID
   if (tableData) {
@@ -341,6 +362,11 @@ export function applySidecar(workspace: Workspace, sidecar: SidecarData): {
         if (expandedLayout.length > 0) view.expandedLayout = expandedLayout
       }
     }
+  }
+
+  // Frames: restore directly onto workspace.model.frames
+  if (sidecar.frames) {
+    workspace.model.frames = sidecar.frames.map(f => ({ ...f, elementIds: [...f.elementIds] }))
   }
 
   // Tables: extract from sidecar
